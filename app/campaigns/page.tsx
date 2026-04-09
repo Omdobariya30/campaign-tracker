@@ -58,7 +58,7 @@ export default function Campaigns() {
       <h3 className={styles.sectionTitle} style={{marginTop: '2rem'}}>Active Campaigns</h3>
       <div className={styles.grid}>
         {campaigns.map((c: any) => (
-          <Link href={`/campaigns/${c._id}`} key={c._id} className={`glass-panel ${styles.card}`}>
+          <Link href={`/campaigns/${c.id}`} key={c.id} className={`glass-panel ${styles.card}`}>
             <div>
               <h4 className={styles.cardTitle}>{c.name}</h4>
               <p className={styles.cardDesc}>{c.description || 'No description provided.'}</p>

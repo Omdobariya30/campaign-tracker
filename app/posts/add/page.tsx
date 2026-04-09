@@ -15,7 +15,7 @@ export default function TrackPost() {
     fetch('/api/campaigns').then(r => r.json()).then(data => {
       if(data.success) {
         setCampaigns(data.data);
-        if(data.data.length > 0) setSelectedCampaign(data.data[0]._id);
+        if(data.data.length > 0) setSelectedCampaign(data.data[0].id);
       }
     });
   }, []);
@@ -63,7 +63,7 @@ export default function TrackPost() {
               className={styles.input}
               required
             >
-              {campaigns.map(c => <option key={c._id} value={c._id}>{c.name}</option>)}
+              {campaigns.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
 

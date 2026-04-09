@@ -1,20 +1,23 @@
 import { NextResponse } from 'next/server';
-import connectToDatabase from '@/lib/mongodb';
-import { Campaign } from '@/models/Campaign';
+import { supabase } from '@/lib/supabase';
+
+export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  await connectToDatabase();
-  const campaigns = await Campaign.find({}).sort({ createdAt: -1 });
-  return NextResponse.json({ success: true, count: campaigns.length, data: campaigns });
+  const { data: campaigns, error } = await supabase.from('campaigns').select('*').order('created_at', { ascending: false });
+  if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  return NextResponse.json({ success: true, data: campaigns || [] });
 }
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    await connectToDatabase();
-    const campaign = await Campaign.create(body);
-    return NextResponse.json({ success: true, data: campaign }, { status: 201 });
-  } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 400 });
+    if (!body.name) return NextResponse.json({ success: false, error: 'Name is required' }, { status: 400 });
+
+    const { data: campaign, error } = await supabase.from('campaigns').insert([{ name: body.name }]).select().single();
+    if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: true, data: campaign });
+  } catch (err: any) {
+    return NextResponse.json({ success: false, error: err.message }, { status: 400 });
   }
 }

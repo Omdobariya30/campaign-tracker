@@ -92,7 +92,7 @@ export default function CampaignDetail() {
           </thead>
           <tbody>
             {data.posts.map((p: any) => (
-              <tr key={p._id}>
+              <tr key={p.id}>
                 <td><span className={styles.creatorBadge}>@{p.creator_name}</span></td>
                 <td>{p.platform}</td>
                 <td>{p.views.toLocaleString()}</td>

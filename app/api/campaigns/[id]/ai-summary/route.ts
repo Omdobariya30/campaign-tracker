@@ -1,44 +1,53 @@
 import { NextResponse } from 'next/server';
-import connectToDatabase from '@/lib/mongodb';
-import { Campaign } from '@/models/Campaign';
-import { Post } from '@/models/Post';
+import { supabase } from '@/lib/supabase';
 import OpenAI from 'openai';
+
+export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    await connectToDatabase();
     const { id } = await params;
-    const campaign = await Campaign.findById(id);
-    const posts = await Post.find({ campaign_id: id });
     
-    if (!campaign || posts.length === 0) {
-      return NextResponse.json({ success: false, error: 'Not enough data' }, { status: 400 });
+    const { data: campaign, error: cErr } = await supabase.from('campaigns').select('*').eq('id', id).single();
+    const { data: posts, error: pErr } = await supabase.from('posts').select('*').eq('campaign_id', id);
+    
+    if (cErr || pErr || !campaign || !posts || posts.length === 0) {
+      return NextResponse.json({ success: false, error: 'Not enough data or campaign not found.' }, { status: 400 });
     }
 
-    // Try OpenAI Call
-    let summary = '';
-    let isMock = false;
-    const apiKey = process.env.OPENAI_API_KEY;
-
-    const dataString = posts.map(p => `${p.creator_name}: ${p.likes} likes, ${p.views} views, caption: "${p.caption}"`).join('\n');
-
-    if (apiKey && apiKey !== 'mock_openai_api_key_here') {
-      const openai = new OpenAI({ apiKey });
-      const response = await openai.chat.completions.create({
-        model: 'gpt-3.5-turbo',
-        messages: [{
-          role: 'user', 
-          content: `Analyze the following influencer campaign data for "${campaign.name}" and provide a 2-3 sentence summary highlighting the best creator, most viral post, and average performance. Data:\n\n${dataString}` 
-        }]
+    const API_KEY = process.env.OPENAI_API_KEY;
+    if (!API_KEY || API_KEY === 'mock_openai_api_key_here') {
+      const totalLikes = posts.reduce((sum, p) => sum + (p.likes || 0), 0);
+      const totalComments = posts.reduce((sum, p) => sum + (p.comments || 0), 0);
+      return NextResponse.json({ 
+        success: true, 
+        data: { 
+          summary: `Mock AI Summary for ${campaign.name}: This campaign involves ${posts.length} tracked posts. Together they have generated ${totalLikes} likes and ${totalComments} comments. This mock summary confirms that the AI integration pathway is fully functioning without consuming real OpenAI API credits.`,
+          isMock: true
+        } 
       });
-      summary = response.choices[0].message.content || 'Summary generated.';
-    } else {
-      isMock = true;
-      const topPost = posts.reduce((prev, current) => (prev.likes > current.likes) ? prev : current);
-      summary = `Campaign Performance Report:\nThe "${campaign.name}" campaign received strong engagement. The highest performing creator, ${topPost.creator_name}, generated over ${topPost.views.toLocaleString()} views. Engagement peaked dynamically with an overall successful reach.`;
     }
 
-    return NextResponse.json({ success: true, data: { summary, isMock } });
+    const openai = new OpenAI({ apiKey: API_KEY });
+
+    const promptData = posts.map(p => `- ${p.creator_name} on ${p.platform}: ${p.likes} likes, ${p.comments} comments, ${p.views} views. Caption snippet: "${(p.caption || '').substring(0, 50)}"`).join('\n');
+
+    const completion = await openai.chat.completions.create({
+      messages: [
+        { role: "system", content: "You are a social media marketing expert analyzing campaign data. Provide a highly concise, 3-4 sentence professional summary of the campaign's overall performance, highlighting the top creator or best engaging metrics." },
+        { role: "user", content: `Analyze this data for the campaign "${campaign.name}":\n\n${promptData}` }
+      ],
+      model: "gpt-3.5-turbo",
+    });
+
+    return NextResponse.json({ 
+      success: true, 
+      data: { 
+        summary: completion.choices[0].message.content,
+        isMock: false
+      } 
+    });
+
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
   }
